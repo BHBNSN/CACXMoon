@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+motor
+jinja2
+python-multipart
+pydantic
+pydantic-settings
+beautifulsoup4
+lxml
+httpx

@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EVE Moon Analysis</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; background-color: #f4f4f9; }
+        
+        /* Navigation Tabs */
+        .nav-bar { background: #fff; border-bottom: 1px solid #ddd; padding: 0 20px; display: flex; align-items: center; height: 50px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); z-index: 10; }
+        .nav-title { font-weight: bold; font-size: 1.2em; margin-right: 30px; color: #2c3e50; }
+        .nav-author {margin-left: auto; font-weight: bold; font-size: 1em; color: #1c222a; }
+        .nav-tab { padding: 0 20px; height: 50px; line-height: 50px; cursor: pointer; color: #666; border-bottom: 3px solid transparent; transition: all 0.2s; }
+        .nav-tab:hover { color: #007bff; background: #f8f9fa; }
+        .nav-tab.active { color: #007bff; border-bottom-color: #007bff; font-weight: 600; }
+
+        /* Tab Content Containers */
+        .tab-content { display: none; height: calc(100vh - 50px); overflow: hidden; }
+        .tab-content.active { display: block; }
+        
+        /* Analysis Layout (Flex) */
+        .analysis-container { display: flex; height: 100%; }
+        
+        /* Sidebar */
+        #sidebar { width: 350px; background: #fff; border-right: 1px solid #ddd; display: flex; flex-direction: column; padding: 20px; overflow-y: auto; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
+        
+        /* Main Content */
+        #main { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; }
+        
+        /* Standard Page Layout (Input/Data) */
+        .page-container { padding: 30px; max-width: 1000px; margin: 0 auto; overflow-y: auto; height: 100%; box-sizing: border-box; }
+        
+        h2, h3 { color: #2c3e50; margin-top: 0; }
+        
+        /* Filter Groups */
+        .filter-group { margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        .filter-group:last-child { border-bottom: none; }
+        .filter-label { display: block; margin-bottom: 8px; font-weight: bold; color: #555; }
+        
+        /* Tree View */
+        .tree { border: 1px solid #ddd; padding: 10px; max-height: 300px; overflow-y: auto; background: #fafafa; border-radius: 4px; }
+        .tree ul { list-style-type: none; padding-left: 20px; margin: 0; }
+        .tree li { margin: 4px 0; }
+        .tree .caret { cursor: pointer; user-select: none; color: #555; display: inline-block; width: 15px; }
+        .tree .caret:hover { color: #000; }
+        .tree .nested { display: none; }
+        .tree .active { display: block; }
+        .tree input[type="checkbox"] { margin-right: 8px; }
+        
+        /* Ore List */
+        .ore-list { max-height: 200px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; background: #fafafa; border-radius: 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+        .ore-item { display: flex; align-items: center; font-size: 0.9em; }
+        .ore-item input { margin-right: 5px; }
+        
+        /* Inputs */
+        input[type="number"], select, textarea { padding: 8px; border: 1px solid #ccc; border-radius: 4px; width: 100%; box-sizing: border-box; }
+        textarea { font-family: 'Consolas', monospace; height: 200px; resize: vertical; }
+        
+        /* Buttons */
+        .btn { padding: 10px 20px; background-color: #007bff; color: white; border: none; cursor: pointer; border-radius: 4px; font-size: 14px; transition: background 0.2s; }
+        .btn:hover { background-color: #0056b3; }
+        .btn-block { width: 100%; }
+        .btn-success { background-color: #28a745; }
+        .btn-success:hover { background-color: #218838; }
+        .btn-warning { background-color: #ffc107; color: #212529; }
+        .btn-warning:hover { background-color: #e0a800; }
+        
+        /* Table */
+        table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 4px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background-color: #f8f9fa; font-weight: 600; color: #555; position: sticky; top: 0; }
+        tr:hover { background-color: #f1f1f1; }
+        
+        .value-positive { color: #28a745; font-weight: bold; }
+        .value-negative { color: #dc3545; font-weight: bold; }
+        
+        .loading { display: none; text-align: center; padding: 20px; color: #666; font-style: italic; }
+        .status-msg { margin-top: 10px; padding: 10px; border-radius: 4px; display: none; }
+        .status-success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .status-error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        
+        /* Details */
+        .detail-row { font-size: 0.85em; color: #666; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px dashed #eee; }
+        .detail-row:last-child { border-bottom: none; }
+        .detail-name { font-weight: bold; color: #333; }
+    </style>
+</head>
+<body>
+
+<div class="nav-bar">
+    <div class="nav-title">EVE Moon Manager</div>
+    <div class="nav-tab active" data-tab="analysis" onclick="switchTab('analysis')">价值分析</div>
+    <div class="nav-tab" data-tab="input" onclick="switchTab('input')">数据输入 & 管理</div>
+    <div class="nav-author">By Chaos arbiter - StabberORVexor</div>
+</div>
+
+<!-- Tab 1: Analysis -->
+<div id="tab-analysis" class="tab-content active">
+    <div class="analysis-container">
+        <div id="sidebar">
+            <h3>筛选条件</h3>
+            
+            <div class="filter-group">
+                <span class="filter-label">位置 (星域 / 星座 / 星系)</span>
+                <input type="text" id="location-search" placeholder="搜索位置..." oninput="filterLocationTree()" style="margin-bottom: 8px;">
+                <div id="location-tree" class="tree">
+                    加载中...
+                </div>
+            </div>
+            
+            <div class="filter-group">
+                <span class="filter-label">矿石筛选</span>
+                <input type="text" id="ore-search" placeholder="搜索矿石..." oninput="filterOres()" style="margin-bottom: 8px;">
+                <div class="ore-list">
+                    {% for ore in ores %}
+                    <div class="ore-item">
+                        <input type="checkbox" class="ore-check" value="{{ ore.id }}" id="ore-{{ ore.id }}">
+                        <label for="ore-{{ ore.id }}">{{ ore.name }} (L{{ ore.level }})</label>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            
+            <div class="filter-group">
+                <span class="filter-label">月亮等级(0为所有等级)</span>
+                <input type="number" id="min-level" value="0" min="0" max="64">
+            </div>
+            
+            <div class="filter-group">
+                <span class="filter-label">排序方式</span>
+                <div style="display: flex; gap: 5px;">
+                    <select id="sort-by">
+                        <option value="name" selected>名字排序</option>
+                        <option value="total_value_drill">钻机价值</option>
+                        <option value="total_value_manual">手挖价值</option>
+                        <option value="moon_level">月亮等级</option>
+                    </select>
+                    <select id="sort-order" style="width: 80px;">
+                        <option value="asc" selected>升序</option>
+                        <option value="desc">降序</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="filter-group">
+                <span class="filter-label">显示数量限制</span>
+                <input type="number" id="limit" value="100">
+            </div>
+            
+            <button class="btn btn-block" onclick="loadAnalysis()">应用筛选并查询</button>
+            
+            <div style="margin-top: 20px; font-size: 0.8em; color: #888;">
+                <p>提示: 勾选星域或星座将自动包含其下属所有星系。</p>
+            </div>
+        </div>
+
+        <div id="main">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h2>分析结果</h2>
+                <span id="result-count" style="color: #666;"></span>
+            </div>
+            
+            <div id="loading" class="loading">正在查询数据，请稍候...</div>
+            
+            <div style="flex: 1; overflow: auto;">
+                <table id="results-table">
+                    <thead>
+                        <tr>
+                            <th>位置</th>
+                            <th>卫星</th>
+                            <th>等级</th>
+                            <th>矿石构成</th>
+                            <th>钻机价值 (ISK)</th>
+                            <th>手挖价值 (ISK)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Results -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 2: Input & Management -->
+<div id="tab-input" class="tab-content">
+    <div class="page-container">
+        <h2>输入扫描数据</h2>
+        <p>请将EVE客户端的扫描结果粘贴到下方 (支持多行)：</p>
+        <textarea id="scanInput" placeholder="<localized hint=&quot;Moon Name&quot;>..."></textarea>
+        
+        <div style="margin-bottom: 20px; margin-top: 10px;">
+            <button onclick="uploadData()" id="btnUpload" class="btn">提交扫描数据</button>
+            <span id="uploadLoading" class="loading" style="display:none; margin-left: 10px;">处理中...</span>
+        </div>
+        <div id="uploadResult" class="status-msg"></div>
+
+        <hr style="margin: 30px 0; border: 0; border-top: 1px solid #eee;">
+
+        <h2>系统管理</h2>
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <button onclick="seedData()" class="btn btn-success" id="btnSeed">初始化基础数据 (Seed)</button>
+            <button onclick="updatePrices()" class="btn btn-warning" id="btnPrice">更新市场价格 (Janice)</button>
+            <span id="mgmtLoading" class="loading" style="display:none; margin-left: 10px;">执行中...</span>
+        </div>
+        <div id="mgmtResult" class="status-msg"></div>
+        <p style="font-size: 0.9em; color: #666; margin-top: 10px;">
+            * 初始化数据会从远程服务器拉取星系信息，可能需要几分钟。<br>
+            * 更新价格会调用 Janice API 获取最新吉他价格。
+        </p>
+    </div>
+</div>
+
+<script>
+    // Tab Switching
+    function switchTab(tabName) {
+        // Hide all contents
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        // Deactivate all tabs
+        document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
+        
+        // Activate selected content
+        const content = document.getElementById('tab-' + tabName);
+        if (content) content.classList.add('active');
+
+        // Activate the nav-tab that has the matching data-tab attribute (more robust)
+        const targetTab = document.querySelector('.nav-tab[data-tab="' + tabName + '"]');
+        if (targetTab) targetTab.classList.add('active');
+
+        if (tabName === 'analysis' && !window.locationsLoaded) {
+            fetchLocations();
+        }
+    }
+
+    // Helper to show status
+    function showStatus(elementId, message, isError = false) {
+        const el = document.getElementById(elementId);
+        el.style.display = 'block';
+        el.className = 'status-msg ' + (isError ? 'status-error' : 'status-success');
+        el.innerText = message;
+        setTimeout(() => { el.style.display = 'none'; }, 5000);
+    }
+
+    function setLoading(btnId, loadingId, isLoading) {
+        const btn = document.getElementById(btnId);
+        const loading = document.getElementById(loadingId);
+        if (btn) btn.disabled = isLoading;
+        if (loading) loading.style.display = isLoading ? 'inline-block' : 'none';
+    }
+
+    // --- Analysis Logic ---
+    let locationData = [];
+    window.locationsLoaded = false;
+
+    async function fetchLocations() {
+        try {
+            const response = await fetch('/locations');
+            locationData = await response.json();
+            renderLocationTree(locationData);
+            window.locationsLoaded = true;
+        } catch (e) {
+            document.getElementById('location-tree').innerText = '加载位置数据失败';
+        }
+    }
+
+    function renderLocationTree(data) {
+        const container = document.getElementById('location-tree');
+        container.innerHTML = '';
+        
+        const ul = document.createElement('ul');
+        
+        // Helper to update parent state based on children
+        function updateParentState(childCheckbox) {
+            // Traverse up: input -> li -> ul -> li -> input
+            const parentUl = childCheckbox.closest('ul');
+            if (!parentUl) return;
+            
+            const parentLi = parentUl.closest('li');
+            if (!parentLi) return; // Top level
+            
+            const parentCheckbox = parentLi.querySelector(':scope > input[type="checkbox"]');
+            if (!parentCheckbox) return;
+            
+            const siblings = parentUl.querySelectorAll(':scope > li > input[type="checkbox"]');
+            const total = siblings.length;
+            let checkedCount = 0;
+            let indeterminateCount = 0;
+            
+            siblings.forEach(cb => {
+                if (cb.checked) checkedCount++;
+                if (cb.indeterminate) indeterminateCount++;
+            });
+            
+            if (checkedCount === total) {
+                parentCheckbox.checked = true;
+                parentCheckbox.indeterminate = false;
+            } else if (checkedCount === 0 && indeterminateCount === 0) {
+                parentCheckbox.checked = false;
+                parentCheckbox.indeterminate = false;
+            } else {
+                parentCheckbox.checked = false;
+                parentCheckbox.indeterminate = true;
+            }
+            
+            // Recursive up
+            updateParentState(parentCheckbox);
+        }
+
+        // Helper to update children when parent is clicked
+        function updateChildrenState(parentCheckbox) {
+            const parentLi = parentCheckbox.closest('li');
+            // Select all descendant checkboxes
+            const children = parentLi.querySelectorAll('ul input[type="checkbox"]');
+            children.forEach(c => {
+                c.checked = parentCheckbox.checked;
+                c.indeterminate = false;
+            });
+        }
+
+        data.forEach(region => {
+            const li = document.createElement('li');
+            
+            // Caret
+            const caret = document.createElement('span');
+            caret.className = 'caret';
+            caret.textContent = '▶'; 
+            caret.onclick = function() {
+                const nested = this.parentElement.querySelector('.nested');
+                if (nested) {
+                    nested.classList.toggle('active');
+                    this.textContent = nested.classList.contains('active') ? '▼' : '▶';
+                }
+            };
+            
+            // Checkbox
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = region.id;
+            checkbox.dataset.type = 'region';
+            checkbox.onchange = function(e) {
+                updateChildrenState(this);
+                // No parent to update for region (top level)
+            };
+            
+            // Label
+            const label = document.createElement('span');
+            label.textContent = region.name;
+            label.onclick = () => caret.click();
+            label.style.cursor = 'pointer';
+            
+            li.appendChild(caret);
+            li.appendChild(checkbox);
+            li.appendChild(label);
+            
+            // Constellations
+            const nestedUl = document.createElement('ul');
+            nestedUl.className = 'nested';
+            
+            region.constellations.forEach(constellation => {
+                const cLi = document.createElement('li');
+                
+                const cCaret = document.createElement('span');
+                cCaret.className = 'caret';
+                cCaret.textContent = '▶';
+                cCaret.onclick = function() {
+                    const nested = this.parentElement.querySelector('.nested');
+                    if (nested) {
+                        nested.classList.toggle('active');
+                        this.textContent = nested.classList.contains('active') ? '▼' : '▶';
+                    }
+                };
+                
+                const cCheckbox = document.createElement('input');
+                cCheckbox.type = 'checkbox';
+                cCheckbox.value = constellation.id;
+                cCheckbox.dataset.type = 'constellation';
+                cCheckbox.onchange = function(e) {
+                    updateChildrenState(this);
+                    updateParentState(this);
+                };
+                
+                const cLabel = document.createElement('span');
+                cLabel.textContent = constellation.name;
+                cLabel.onclick = () => cCaret.click();
+                cLabel.style.cursor = 'pointer';
+                
+                cLi.appendChild(cCaret);
+                cLi.appendChild(cCheckbox);
+                cLi.appendChild(cLabel);
+                
+                // Systems
+                const sUl = document.createElement('ul');
+                sUl.className = 'nested';
+                
+                constellation.systems.forEach(system => {
+                    const sLi = document.createElement('li');
+                    
+                    const sSpacer = document.createElement('span');
+                    sSpacer.style.display = 'inline-block';
+                    sSpacer.style.width = '15px';
+                    
+                    const sCheckbox = document.createElement('input');
+                    sCheckbox.type = 'checkbox';
+                    sCheckbox.value = system.id;
+                    sCheckbox.dataset.type = 'system';
+                    sCheckbox.onchange = function(e) {
+                        updateParentState(this);
+                    };
+                    
+                    const sLabel = document.createElement('span');
+                    sLabel.textContent = system.name;
+                    
+                    sLi.appendChild(sSpacer);
+                    sLi.appendChild(sCheckbox);
+                    sLi.appendChild(sLabel);
+                    sUl.appendChild(sLi);
+                });
+                
+                cLi.appendChild(sUl);
+                nestedUl.appendChild(cLi);
+            });
+            
+            li.appendChild(nestedUl);
+            ul.appendChild(li);
+        });
+        
+        container.appendChild(ul);
+    }
+
+    async function loadAnalysis() {
+        document.getElementById('loading').style.display = 'block';
+        const tbody = document.querySelector('#results-table tbody');
+        tbody.innerHTML = '';
+        document.getElementById('result-count').textContent = '';
+
+        const systemIds = [];
+        const allSystemCheckboxes = document.querySelectorAll('input[data-type="system"]:checked');
+        allSystemCheckboxes.forEach(cb => systemIds.push(parseInt(cb.value)));
+
+        const oreIds = Array.from(document.querySelectorAll('.ore-check:checked')).map(cb => parseInt(cb.value));
+        const minLevel = parseInt(document.getElementById('min-level').value);
+        const sortBy = document.getElementById('sort-by').value;
+        const sortOrder = document.getElementById('sort-order').value;
+        const limit = parseInt(document.getElementById('limit').value);
+
+        const payload = {
+            system_ids: systemIds.length > 0 ? systemIds : null,
+            ore_ids: oreIds.length > 0 ? oreIds : null,
+            min_level: minLevel,
+            sort_by: sortBy,
+            sort_order: sortOrder,
+            limit: limit
+        };
+
+        try {
+            const response = await fetch('/analysis', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            
+            const results = await response.json();
+            document.getElementById('result-count').textContent = `找到 ${results.length} 条结果`;
+            
+            if (results.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 20px;">没有找到符合条件的数据</td></tr>';
+            }
+
+            results.forEach(row => {
+                const tr = document.createElement('tr');
+                
+                const oreHtml = row.ores.map(o => `
+                    <div class="detail-row">
+                        <span class="detail-name">${o.name}</span>
+                        <span style="color:#888; margin-left:5px;">${Number(o.quantity).toFixed(9)} units</span>
+                        <div style="font-size:0.9em;">
+                            钻: <span style="color:#28a745;">${formatMoney(o.value_drill)}</span> | 
+                            手: ${formatMoney(o.value_manual)}
+                        </div>
+                    </div>
+                `).join('');
+                
+                tr.innerHTML = `
+                    <td>${row.location}</td>
+                    <td style="font-weight:bold;">${row.moon_name}</td>
+                    <td><span style="background:#eee; padding:2px 6px; border-radius:4px;">${row.moon_level}</span></td>
+                    <td>${oreHtml}</td>
+                    <td class="value-positive">${formatMoney(row.total_value_drill)}</td>
+                    <td>${formatMoney(row.total_value_manual)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        } catch (e) {
+            console.error(e);
+            alert("查询失败: " + e);
+        } finally {
+            document.getElementById('loading').style.display = 'none';
+        }
+    }
+    
+    function formatMoney(num) {
+        if (num === undefined || num === null) return '0';
+        return Math.round(num).toLocaleString();
+    }
+
+    // --- Input & Management Logic ---
+    async function uploadData() {
+        const text = document.getElementById('scanInput').value;
+        if (!text.trim()) {
+            showStatus('uploadResult', '请输入扫描数据', true);
+            return;
+        }
+
+        setLoading('btnUpload', 'uploadLoading', true);
+        const formData = new FormData();
+        formData.append('raw_text', text);
+        
+        try {
+            const res = await fetch('/upload', { method: 'POST', body: formData });
+            const json = await res.json();
+            if (res.ok) {
+                showStatus('uploadResult', '处理成功: ' + json.entries_processed + ' 条记录');
+                document.getElementById('scanInput').value = ''; 
+            } else {
+                showStatus('uploadResult', '错误: ' + json.message, true);
+            }
+        } catch (e) {
+            showStatus('uploadResult', '请求失败: ' + e, true);
+        } finally {
+            setLoading('btnUpload', 'uploadLoading', false);
+        }
+    }
+
+    async function seedData() {
+        if (!confirm('确定要重新初始化基础数据吗？这可能需要几分钟。')) return;
+        
+        setLoading('btnSeed', 'mgmtLoading', true);
+        try {
+            const res = await fetch('/seed', { method: 'POST' });
+            const json = await res.json();
+            if (res.ok) {
+                showStatus('mgmtResult', '基础数据初始化成功');
+            } else {
+                showStatus('mgmtResult', '初始化失败: ' + json.message, true);
+            }
+        } catch (e) {
+            showStatus('mgmtResult', '请求失败: ' + e, true);
+        } finally {
+            setLoading('btnSeed', 'mgmtLoading', false);
+        }
+    }
+    
+    async function updatePrices() {
+        setLoading('btnPrice', 'mgmtLoading', true);
+        try {
+            const res = await fetch('/update_prices', { method: 'POST' });
+            const json = await res.json();
+            if (res.ok) {
+                showStatus('mgmtResult', json.message);
+            } else {
+                showStatus('mgmtResult', '更新失败: ' + json.message, true);
+            }
+        } catch (e) {
+            showStatus('mgmtResult', '请求失败: ' + e, true);
+        } finally {
+            setLoading('btnPrice', 'mgmtLoading', false);
+        }
+    }
+
+    // Init
+    fetchLocations();
+
+    // --- Search Filters ---
+    function filterOres() {
+        const input = document.getElementById('ore-search').value.toLowerCase();
+        const items = document.querySelectorAll('.ore-item');
+        items.forEach(item => {
+            const label = item.querySelector('label').textContent.toLowerCase();
+            item.style.display = label.includes(input) ? 'flex' : 'none';
+        });
+    }
+
+    function filterLocationTree() {
+        const input = document.getElementById('location-search').value.toLowerCase();
+        const tree = document.getElementById('location-tree');
+        // Select top-level regions (li elements inside the root ul)
+        const regions = tree.querySelectorAll('#location-tree > ul > li');
+
+        regions.forEach(region => {
+            processNode(region, input);
+        });
+    }
+
+    function processNode(li, input) {
+        // li structure: caret(span), checkbox(input), label(span), ul(nested children)
+        // We want to check the label text.
+        // The label is the 3rd child usually, or we can select 'span' that is not 'caret'.
+        
+        const spans = li.querySelectorAll(':scope > span');
+        let labelText = "";
+        spans.forEach(s => {
+            if (!s.classList.contains('caret')) labelText = s.textContent.toLowerCase();
+        });
+        
+        const isSelfMatch = labelText.includes(input);
+        
+        const ul = li.querySelector(':scope > ul'); // Direct child ul
+        let hasVisibleChild = false;
+        
+        if (ul) {
+            const children = ul.querySelectorAll(':scope > li');
+            children.forEach(child => {
+                if (isSelfMatch && input !== '') {
+                    // If parent matches, show all children
+                    showAll(child);
+                    hasVisibleChild = true;
+                } else {
+                    const childVisible = processNode(child, input);
+                    if (childVisible) hasVisibleChild = true;
+                }
+            });
+        }
+        
+        const shouldShow = (input === '') || isSelfMatch || hasVisibleChild;
+        li.style.display = shouldShow ? 'block' : 'none';
+        
+        // Expand if searching and has visible children
+        if (input !== '' && hasVisibleChild && ul) {
+             ul.classList.add('active');
+             const caret = li.querySelector(':scope > .caret');
+             if(caret) caret.textContent = '▼';
+        } else if (input === '' && ul) {
+             // Optional: Collapse on clear
+             ul.classList.remove('active');
+             const caret = li.querySelector(':scope > .caret');
+             if(caret) caret.textContent = '▶';
+        }
+        
+        return shouldShow;
+    }
+
+    function showAll(li) {
+        li.style.display = 'block';
+        const ul = li.querySelector(':scope > ul');
+        if (ul) {
+            const children = ul.querySelectorAll(':scope > li');
+            children.forEach(child => showAll(child));
+        }
+    }
+</script>
+
+</body>
+</html>
