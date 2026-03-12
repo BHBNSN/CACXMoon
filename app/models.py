@@ -56,3 +56,16 @@ class AnalysisResult(BaseModel):
     total_value_manual: float
     total_value_drill: float
     ores: List[dict]
+
+class StructRecord(BaseModel):
+    system_id: Optional[int] = None
+    system_name: Optional[str] = ""
+    name: str
+    corp: str
+    moon: Optional[str] = ""
+    reinforce_time_utc: Optional[str] = ""
+    out_reinforce_utc: Optional[str] = ""
+    new_reinforce_utc: Optional[str] = ""
+    new_reinforce_effective_utc: Optional[str] = ""
+    raw: Optional[str] = ""
+    created_at: Optional[str] = ""

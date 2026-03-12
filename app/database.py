@@ -36,6 +36,7 @@ col_systems = db["systems"]
 col_constellations = db["constellations"]
 col_regions = db["regions"]
 col_map = db["map"]
+col_structs = db["structs"]
 
 # Create indexes for map
 # col_map.create_index("system_id", unique=True)

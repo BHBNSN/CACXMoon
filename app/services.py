@@ -43,6 +43,35 @@ def int_to_roman(num: int) -> str:
     return roman_num
 
 
+def parse_struct_line(line: str) -> Optional[dict]:
+    if not line:
+        return None
+    idx = line.find(" - ")
+    if idx == -1:
+        return None
+    system = line[:idx].strip()
+    rest = line[idx + 3:].strip()
+
+    corp = ""
+    last_open = rest.rfind("(")
+    last_close = rest.rfind(")")
+    if last_open != -1 and last_close != -1 and last_close > last_open:
+        corp = rest[last_open + 1:last_close].strip()
+        rest = rest[:last_open].strip()
+
+    name = rest
+    return {"system": system, "name": name, "corp": corp, "raw": line}
+
+
+def parse_struct_lines(lines: List[str]) -> List[dict]:
+    results = []
+    for line in lines:
+        parsed = parse_struct_line(line.strip())
+        if parsed:
+            results.append(parsed)
+    return results
+
+
 
 async def parse_and_save_scan(raw_text: str):
     lines = raw_text.strip().split('\n')

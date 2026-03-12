@@ -1,4 +1,5 @@
 import traceback
+from datetime import datetime
 
 from fastapi import FastAPI, Request, Form, Depends
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -7,10 +8,11 @@ from fastapi.templating import Jinja2Templates
 import httpx
 import json
 import os
-from .database import col_moon_data, col_ore_info, col_prices, col_id_mapping, settings, col_systems, col_constellations, col_regions, col_map
-from .services import parse_and_save_scan, calculate_analysis
+from .database import col_moon_data, col_ore_info, col_prices, col_id_mapping, settings, col_systems, col_constellations, col_regions, col_map, col_structs
+from .services import parse_and_save_scan, calculate_analysis, parse_struct_lines
 from .models import AnalysisFilter
 from .data import ItemIdNameList, DefaultOresInfoDict
+from bson import ObjectId
 
 app = FastAPI()
 
@@ -45,6 +47,89 @@ async def upload_scan(raw_text: str = Form(...)):
 async def get_analysis(filter_params: AnalysisFilter = AnalysisFilter()):
     results = await calculate_analysis(filter_params)
     return results
+
+@app.post("/parse_struct")
+async def parse_struct(payload: dict):
+    lines = payload.get("lines", [])
+    if not isinstance(lines, list):
+        return JSONResponse({"status": "error", "message": "lines must be a list"}, status_code=400)
+    items = parse_struct_lines([str(l) for l in lines])
+    return {"status": "success", "items": items}
+
+@app.post("/structs")
+async def save_structs(payload: dict):
+    items = payload.get("items", [])
+    if not isinstance(items, list) or not items:
+        return JSONResponse({"status": "error", "message": "items must be a non-empty list"}, status_code=400)
+
+    now = datetime.utcnow().isoformat()
+    docs = []
+    for item in items:
+        system_name = item.get("system", "")
+        system_id = None
+        if system_name:
+            system_doc = await col_systems.find_one({
+                "$or": [
+                    {"system_zh": system_name},
+                    {"system_en": system_name}
+                ]
+            })
+            if system_doc:
+                system_id = system_doc.get("system_id")
+
+        docs.append({
+            "system_id": system_id,
+            "system_name": system_name,
+            "name": item.get("name", ""),
+            "corp": item.get("corp", ""),
+            "moon": item.get("moon", ""),
+            "reinforce_time_utc": item.get("reinforce_time_utc", ""),
+            "out_reinforce_utc": item.get("out_reinforce_utc", ""),
+            "new_reinforce_utc": item.get("new_reinforce_utc", ""),
+            "new_reinforce_effective_utc": item.get("new_reinforce_effective_utc", ""),
+            "raw": item.get("raw", ""),
+            "created_at": now,
+        })
+
+    result = await col_structs.insert_many(docs)
+    ids = [str(i) for i in result.inserted_ids]
+    return {"status": "success", "ids": ids, "inserted": len(ids)}
+
+@app.get("/structs")
+async def list_structs(limit: int = 1000):
+    cursor = col_structs.find({}).sort("_id", -1).limit(limit)
+    items = []
+    system_ids = set()
+    async for doc in cursor:
+        doc["_id"] = str(doc["_id"])
+        if doc.get("system_id") is not None:
+            system_ids.add(doc["system_id"])
+        items.append(doc)
+
+    system_map = {}
+    if system_ids:
+        systems = await col_systems.find({"system_id": {"$in": list(system_ids)}}).to_list(length=10000)
+        system_map = {s["system_id"]: (s.get("system_zh") or s.get("system_en") or "") for s in systems}
+
+    for item in items:
+        sid = item.get("system_id")
+        if sid is not None:
+            item["system_display"] = system_map.get(sid, item.get("system_name", ""))
+        else:
+            item["system_display"] = item.get("system_name", "")
+
+    return {"status": "success", "items": items}
+
+@app.delete("/structs/{struct_id}")
+async def delete_struct(struct_id: str):
+    try:
+        oid = ObjectId(struct_id)
+    except Exception:
+        return JSONResponse({"status": "error", "message": "invalid id"}, status_code=400)
+    result = await col_structs.delete_one({"_id": oid})
+    if result.deleted_count == 0:
+        return JSONResponse({"status": "error", "message": "not found"}, status_code=404)
+    return {"status": "success"}
 
 @app.get("/locations")
 async def get_locations():
